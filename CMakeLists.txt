@@ -75,7 +75,7 @@ target_compile_options(app_ema PRIVATE -Wall -Wextra -Wshadow -Werror -g -O0)
 add_library(app_encoder STATIC
     App/Drivers/encoder/encoder.c
 )
-target_include_directories(app_encoder PUBLIC App/Drivers/encoder App/BSP)
+target_include_directories(app_encoder PUBLIC App/Drivers/encoder App/BSP App/Inc)
 target_link_libraries(app_encoder PRIVATE m)
 target_include_directories(app_encoder PRIVATE Sim/Mocks)
 target_compile_options(app_encoder PRIVATE -Wall -Wextra -Wshadow -Werror -g -O0)
@@ -144,3 +144,15 @@ if(ENABLE_SANITIZERS)
     target_link_options(test_telemetry PRIVATE -fsanitize=address,undefined)
 endif()
 add_test(NAME test_telemetry COMMAND test_telemetry)
+add_executable(test_encoder
+    tests/test_encoder.c
+    tests/mock_qei_sync.c
+)
+target_include_directories(test_encoder PRIVATE tests Sim/Mocks App/Inc)
+target_link_libraries(test_encoder PRIVATE app_encoder)
+target_compile_options(test_encoder PRIVATE -Wall -Wextra -Wshadow -g -O0)
+if(ENABLE_SANITIZERS)
+    target_compile_options(test_encoder PRIVATE -fsanitize=address,undefined)
+    target_link_options(test_encoder PRIVATE -fsanitize=address,undefined)
+endif()
+add_test(NAME test_encoder COMMAND test_encoder)
