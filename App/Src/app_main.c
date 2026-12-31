@@ -9,6 +9,7 @@
 #include "stm32f1xx_hal.h"
 #include "cmsis_os2.h"
 
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -28,9 +29,11 @@
 #define BLINK_HALF_MS    250U          /*   2 Hz */
 #define DEBOUNCE_MS       20U
 
-#define ARM_MAX_RATE_DPS  60.0f
-#define ARM_SAFE_ANGLE     0.0f
-#define VEL_EMA_ALPHA      0.20f
+#define ARM_MAX_RATE_DPS     60.0f
+#define ARM_SAFE_ANGLE        0.0f
+#define VEL_EMA_ALPHA         0.20f
+#define OVERSPEED_LIMIT_DPS 100.0f
+#define OVERSPEED_HOLD_MS   1000U
 
 static const float k_waypoints_deg[] = { 0.0f, 45.0f, 80.0f, -80.0f };
 
@@ -119,15 +122,17 @@ static void MotionTask(void* arg) {
 static void SafetyTask(void* arg) {
     (void)arg;
 
-    uint32_t   next_tick = osKernelGetTickCount();
-    uint32_t   last_tick = next_tick;
+    uint32_t   next_tick         = osKernelGetTickCount();
+    uint32_t   last_tick         = next_tick;
+    uint32_t   overspeed_until   = 0U;
+    bool       overspeed_latched = false;
     Debounce_t limit_btn;
     uint8_t    tx_buf[TELEMETRY_FRAME_SIZE(3)];
 
     Debounce_Init(&limit_btn, false, next_tick);
 
     for (;;) {
-               uint32_t now  = osKernelGetTickCount();
+        uint32_t now  = osKernelGetTickCount();
         float    dt_s = (float)(now - last_tick) / 1000.0f;
         last_tick     = now;
 
@@ -137,6 +142,13 @@ static void SafetyTask(void* arg) {
             (void)EMA_Update(&s_vel_ema, raw_vel_deg_s);
             float ema_vel_deg_s = s_vel_ema.value_deg_s;
 
+            if (fabsf(ema_vel_deg_s) > OVERSPEED_LIMIT_DPS) {
+                overspeed_until   = now + OVERSPEED_HOLD_MS;
+                overspeed_latched = true;
+            } else if (overspeed_latched && ((int32_t)(now - overspeed_until) >= 0)) {
+                overspeed_latched = false;
+            }
+
             const float telemetry_vals[3] = { angle_deg, raw_vel_deg_s, ema_vel_deg_s };
             size_t frame_len = Telemetry_PackFrame(tx_buf, sizeof(tx_buf), now, telemetry_vals, 3U);
             if (frame_len > 0U) {
@@ -144,11 +156,10 @@ static void SafetyTask(void* arg) {
             }
         }
 
-
         bool raw_limit = (GPIOExt_ReadPin(BTN_LIMIT_PORT, BTN_LIMIT_PIN) != 0U);
         (void)Debounce_Update(&limit_btn, raw_limit, now);
 
-        if (limit_btn.stable) {
+        if (limit_btn.stable || overspeed_latched) {
             GPIOExt_SetPin(LED_SAFETY_PORT, LED_SAFETY_PIN);
             (void)osThreadFlagsSet(s_motion_thread, FLAG_SAFETY_TRIP);
         } else {
