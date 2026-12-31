@@ -1,7 +1,11 @@
 #include "app_main.h"
+#include "ema.h"
+#include "encoder.h"
 #include "gpio_ext.h"
 #include "profiler.h"
 #include "servo.h"
+#include "telemetry.h"
+#include "uart_tx.h"
 #include "stm32f1xx_hal.h"
 #include "cmsis_os2.h"
 
@@ -26,15 +30,20 @@
 
 #define ARM_MAX_RATE_DPS  60.0f
 #define ARM_SAFE_ANGLE     0.0f
+#define VEL_EMA_ALPHA      0.20f
 
 static const float k_waypoints_deg[] = { 0.0f, 45.0f, 80.0f, -80.0f };
 
 #define NUM_WAYPOINTS (sizeof(k_waypoints_deg) / sizeof(k_waypoints_deg[0]))
 
 /* Shared hardware handles */
-static TIM_HandleTypeDef s_htim2 = { .Instance = TIM2 };
-static Servo_t           s_arm;
-static osThreadId_t      s_motion_thread = NULL;   /* set once in App_Init */
+static TIM_HandleTypeDef  s_htim2   = { .Instance = TIM2 };
+static TIM_HandleTypeDef  s_htim3   = { .Instance = TIM3 };
+static UART_HandleTypeDef s_huart1  = { .Instance = USART1 };
+static Servo_t            s_arm;
+static Encoder_t          s_encoder;
+static EMA_t              s_vel_ema;
+static osThreadId_t       s_motion_thread = NULL;   /* set once in App_Init */
 
 #define FLAG_SAFETY_TRIP  0x0001U              /* SafetyTask -> MotionTask */
 
@@ -111,14 +120,32 @@ static void SafetyTask(void* arg) {
     (void)arg;
 
     uint32_t   next_tick = osKernelGetTickCount();
+    uint32_t   last_tick = next_tick;
     Debounce_t limit_btn;
+    uint8_t    tx_buf[TELEMETRY_FRAME_SIZE(3)];
 
     Debounce_Init(&limit_btn, false, next_tick);
 
     for (;;) {
-        uint32_t now       = osKernelGetTickCount();
-        bool     raw_limit = (GPIOExt_ReadPin(BTN_LIMIT_PORT, BTN_LIMIT_PIN) != 0U);
+               uint32_t now  = osKernelGetTickCount();
+        float    dt_s = (float)(now - last_tick) / 1000.0f;
+        last_tick     = now;
 
+        if (dt_s > 0.0f && Encoder_Update(&s_encoder, dt_s)) {
+            float angle_deg     = s_encoder.angle_deg;
+            float raw_vel_deg_s = s_encoder.omega_deg_s;
+            (void)EMA_Update(&s_vel_ema, raw_vel_deg_s);
+            float ema_vel_deg_s = s_vel_ema.value_deg_s;
+
+            const float telemetry_vals[3] = { angle_deg, raw_vel_deg_s, ema_vel_deg_s };
+            size_t frame_len = Telemetry_PackFrame(tx_buf, sizeof(tx_buf), now, telemetry_vals, 3U);
+            if (frame_len > 0U) {
+                UART_SendBytes(&s_huart1, tx_buf, (uint16_t)frame_len);
+            }
+        }
+
+
+        bool raw_limit = (GPIOExt_ReadPin(BTN_LIMIT_PORT, BTN_LIMIT_PIN) != 0U);
         (void)Debounce_Update(&limit_btn, raw_limit, now);
 
         if (limit_btn.stable) {
@@ -147,6 +174,9 @@ static const osThreadAttr_t s_safety_attr = {
 
 void App_Init(void) {
     Servo_Init(&s_arm, &s_htim2, TIM_CHANNEL_1);
+    (void)Encoder_Init(&s_encoder, &s_htim3, ENCODER_DEFAULT_CPR);
+    (void)EMA_Init(&s_vel_ema, VEL_EMA_ALPHA);
+
     GPIOExt_ClearPin(LED_ACTIVE_PORT, LED_ACTIVE_PIN);
     GPIOExt_ClearPin(LED_SAFETY_PORT, LED_SAFETY_PIN);
 
