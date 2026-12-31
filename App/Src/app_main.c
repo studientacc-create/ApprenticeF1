@@ -29,11 +29,14 @@
 #define BLINK_HALF_MS    250U          /*   2 Hz */
 #define DEBOUNCE_MS       20U
 
-#define ARM_MAX_RATE_DPS     60.0f
-#define ARM_SAFE_ANGLE        0.0f
-#define VEL_EMA_ALPHA         0.20f
-#define OVERSPEED_LIMIT_DPS 100.0f
-#define OVERSPEED_HOLD_MS   1000U
+#define ARM_MAX_RATE_DPS       60.0f
+#define ARM_SAFE_ANGLE          0.0f
+#define VEL_EMA_ALPHA           0.20f
+#define OVERSPEED_LIMIT_DPS   100.0f
+#define OVERSPEED_HOLD_MS    1000U
+#define STALE_CMD_VEL_DPS      15.0f
+#define STALE_ENC_VEL_DPS       1.0f
+#define STALE_TIMEOUT_MS      200U
 
 static const float k_waypoints_deg[] = { 0.0f, 45.0f, 80.0f, -80.0f };
 
@@ -47,6 +50,7 @@ static Servo_t            s_arm;
 static Encoder_t          s_encoder;
 static EMA_t              s_vel_ema;
 static osThreadId_t       s_motion_thread = NULL;   /* set once in App_Init */
+static volatile float     s_cmd_angle_deg = 0.0f;
 
 #define FLAG_SAFETY_TRIP  0x0001U              /* SafetyTask -> MotionTask */
 
@@ -111,7 +115,8 @@ static void MotionTask(void* arg) {
             Profiler_SetTarget(&prof, ARM_SAFE_ANGLE);
         }
 
-        float cmd_deg = Profiler_Update(&prof, dt);
+        float cmd_deg   = Profiler_Update(&prof, dt);
+        s_cmd_angle_deg = cmd_deg;
         Servo_SetAngle(&s_arm, cmd_deg);   /* MotionTask is the sole servo owner */
 
         next_tick += MOTION_PERIOD_MS;
@@ -125,16 +130,20 @@ static void SafetyTask(void* arg) {
     uint32_t   next_tick         = osKernelGetTickCount();
     uint32_t   last_tick         = next_tick;
     uint32_t   overspeed_until   = 0U;
+    uint32_t   stale_ms          = 0U;
+    float      prev_cmd_deg      = 0.0f;
     bool       overspeed_latched = false;
+    bool       stale_fault       = false;
     Debounce_t limit_btn;
     uint8_t    tx_buf[TELEMETRY_FRAME_SIZE(3)];
 
     Debounce_Init(&limit_btn, false, next_tick);
 
     for (;;) {
-        uint32_t now  = osKernelGetTickCount();
-        float    dt_s = (float)(now - last_tick) / 1000.0f;
-        last_tick     = now;
+        uint32_t now   = osKernelGetTickCount();
+        uint32_t dt_ms = now - last_tick;
+        float    dt_s  = (float)dt_ms / 1000.0f;
+        last_tick      = now;
 
         if (dt_s > 0.0f && Encoder_Update(&s_encoder, dt_s)) {
             float angle_deg     = s_encoder.angle_deg;
@@ -142,11 +151,29 @@ static void SafetyTask(void* arg) {
             (void)EMA_Update(&s_vel_ema, raw_vel_deg_s);
             float ema_vel_deg_s = s_vel_ema.value_deg_s;
 
+            float cmd_deg       = s_cmd_angle_deg;
+            float cmd_vel_deg_s = (cmd_deg - prev_cmd_deg) / dt_s;
+            prev_cmd_deg        = cmd_deg;
+
             if (fabsf(ema_vel_deg_s) > OVERSPEED_LIMIT_DPS) {
                 overspeed_until   = now + OVERSPEED_HOLD_MS;
                 overspeed_latched = true;
             } else if (overspeed_latched && ((int32_t)(now - overspeed_until) >= 0)) {
                 overspeed_latched = false;
+            }
+
+            /* Frozen-encoder check: profiler is slewing while encoder reports ~0 deg/s */
+            if ((fabsf(cmd_vel_deg_s) > STALE_CMD_VEL_DPS) &&
+                (fabsf(raw_vel_deg_s) < STALE_ENC_VEL_DPS)) {
+                stale_ms += dt_ms;
+                if (stale_ms >= STALE_TIMEOUT_MS) {
+                    stale_fault = true;
+                }
+            } else {
+                stale_ms = 0U;
+                if (fabsf(raw_vel_deg_s) >= STALE_ENC_VEL_DPS) {
+                    stale_fault = false;
+                }
             }
 
             const float telemetry_vals[3] = { angle_deg, raw_vel_deg_s, ema_vel_deg_s };
@@ -159,7 +186,7 @@ static void SafetyTask(void* arg) {
         bool raw_limit = (GPIOExt_ReadPin(BTN_LIMIT_PORT, BTN_LIMIT_PIN) != 0U);
         (void)Debounce_Update(&limit_btn, raw_limit, now);
 
-        if (limit_btn.stable || overspeed_latched) {
+        if (limit_btn.stable || overspeed_latched || stale_fault) {
             GPIOExt_SetPin(LED_SAFETY_PORT, LED_SAFETY_PIN);
             (void)osThreadFlagsSet(s_motion_thread, FLAG_SAFETY_TRIP);
         } else {
