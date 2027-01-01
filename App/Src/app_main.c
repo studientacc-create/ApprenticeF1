@@ -148,8 +148,7 @@ static void SafetyTask(void* arg) {
         if (dt_s > 0.0f && Encoder_Update(&s_encoder, dt_s)) {
             float angle_deg     = s_encoder.angle_deg;
             float raw_vel_deg_s = s_encoder.omega_deg_s;
-            (void)EMA_Update(&s_vel_ema, raw_vel_deg_s);
-            float ema_vel_deg_s = s_vel_ema.value_deg_s;
+            float ema_vel_deg_s = EMA_Update(&s_vel_ema, raw_vel_deg_s);
 
             float cmd_deg       = s_cmd_angle_deg;
             float cmd_vel_deg_s = (cmd_deg - prev_cmd_deg) / dt_s;
