@@ -11,6 +11,7 @@ typedef struct {
     void (*on_step_in)(const SimProto_StepIn_t* in, void* ctx);
     void (*on_step_out)(SimProto_StepOut_t* out, void* ctx);
     void (*on_reset)(void* ctx);
+    void (*on_uart_rx)(const char* line, void* ctx);
     void* ctx;
 } SimBridge_Callbacks_t;
 

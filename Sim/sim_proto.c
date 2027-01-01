@@ -78,6 +78,19 @@ bool SimProto_DecodeCmd(const char* line, SimProto_Cmd_t* out) {
     size_t len = strlen(line);
     if (len == 0U || len >= SIM_PROTO_MAX_LINE) return false;
 
+    /* Preserve raw spacing for UART CLI lines: "U <payload>" */
+    if (line[0] == 'U' && (line[1] == ' ' || line[1] == '\t')) {
+        const char* p = line + 1;
+        while (*p == ' ' || *p == '\t') {
+            ++p;
+        }
+        size_t ulen = strlen(p);
+        if (ulen == 0U || ulen >= SIM_PROTO_MAX_UART_LINE) return false;
+        memcpy(out->uart_line, p, ulen + 1U);
+        out->op = SIM_PROTO_CMD_UART_LINE;
+        return true;
+    }
+
     char work[SIM_PROTO_MAX_LINE];
     memcpy(work, line, len + 1U);
 

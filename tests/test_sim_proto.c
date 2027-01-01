@@ -46,6 +46,27 @@ static void test_decode_reset(void) {
     CHECK(!SimProto_DecodeCmd("R 1", &cmd));
 }
 
+static void test_decode_uart_line(void) {
+    SimProto_Cmd_t cmd;
+    CHECK(SimProto_DecodeCmd("U kp 1.25", &cmd));
+    CHECK(cmd.op == SIM_PROTO_CMD_UART_LINE);
+    CHECK(strcmp(cmd.uart_line, "kp 1.25") == 0);
+
+    CHECK(SimProto_DecodeCmd("U   t -45", &cmd));
+    CHECK(cmd.op == SIM_PROTO_CMD_UART_LINE);
+    CHECK(strcmp(cmd.uart_line, "t -45") == 0);
+
+    CHECK(!SimProto_DecodeCmd("U", &cmd));
+    CHECK(!SimProto_DecodeCmd("U   ", &cmd));
+
+    char long_uart[SIM_PROTO_MAX_UART_LINE + 16U];
+    long_uart[0] = 'U';
+    long_uart[1] = ' ';
+    memset(long_uart + 2, 'x', sizeof(long_uart) - 3U);
+    long_uart[sizeof(long_uart) - 1U] = '\0';
+    CHECK(!SimProto_DecodeCmd(long_uart, &cmd));
+}
+
 static void test_decode_step_valid(void) {
     SimProto_Cmd_t cmd;
 
@@ -159,6 +180,7 @@ static void test_encode_misc(void) {
 int main(void) {
     RUN_TEST(test_decode_hello);
     RUN_TEST(test_decode_reset);
+    RUN_TEST(test_decode_uart_line);
     RUN_TEST(test_decode_step_valid);
     RUN_TEST(test_decode_step_malformed);
     RUN_TEST(test_encode_ack);

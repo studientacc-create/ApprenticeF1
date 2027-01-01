@@ -466,6 +466,13 @@ def main() -> None:
                                 val = max(lo, min(hi, val))
                             data.qpos[qadr] = val
                             mujoco.mj_forward(model, data)
+                elif op == "uart":
+                    line = str(cmd.get("line", "")).strip()
+                    if line:
+                        reply = sim.request(f"U {line}")
+                        ctrl_srv.send_reply(conn, {"ok": reply == "OK", "reply": reply})
+                    else:
+                        ctrl_srv.send_reply(conn, {"ok": False, "reply": "ERR empty"})
                 elif op == "reset":
                     mujoco.mj_resetData(model, data)
                     for ch in channels:

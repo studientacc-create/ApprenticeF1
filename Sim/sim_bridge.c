@@ -90,6 +90,15 @@ static bool handle_line(int fd, const char* line, char* tx_buf, size_t tx_cap) {
             }
             return send_all(fd, tx_buf, n);
 
+        case SIM_PROTO_CMD_UART_LINE:
+            if (s_cb.on_uart_rx) {
+                s_cb.on_uart_rx(cmd.uart_line, s_cb.ctx);
+            }
+            if (!SimProto_EncodeOk(tx_buf, tx_cap, &n)) {
+                return false;
+            }
+            return send_all(fd, tx_buf, n);
+
         case SIM_PROTO_CMD_STEP: {
             if (s_cb.on_step_in) {
                 s_cb.on_step_in(&cmd.step, s_cb.ctx);

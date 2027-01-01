@@ -7,6 +7,7 @@
 
 #define SIM_PROTO_VERSION       1U
 #define SIM_PROTO_MAX_LINE      512U
+#define SIM_PROTO_MAX_UART_LINE 128U
 #define SIM_PROTO_MAX_JOINTS    4U
 #define SIM_PROTO_MAX_ACTUATORS 4U
 
@@ -50,13 +51,15 @@ typedef struct {
 typedef enum {
     SIM_PROTO_CMD_HELLO = 0,
     SIM_PROTO_CMD_STEP,
-    SIM_PROTO_CMD_RESET
+    SIM_PROTO_CMD_RESET,
+    SIM_PROTO_CMD_UART_LINE
 } SimProto_CmdOp_t;
 
 typedef struct {
     SimProto_CmdOp_t  op;
     uint32_t          version;
     SimProto_StepIn_t step;
+    char              uart_line[SIM_PROTO_MAX_UART_LINE];
 } SimProto_Cmd_t;
 
 /** @brief Decode a single NUL-terminated line (without trailing '\n').

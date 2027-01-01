@@ -18,7 +18,7 @@
     {
       "label": "Sim: Run MuJoCo (viser)",
       "type": "shell",
-      "command": "${workspaceFolder}/.venv/bin/python Tools/sim/mujoco_runner.py --scene Tools/sim/scene_arm.xml --viewer viser --realtime",
+      "command": "${workspaceFolder}/.venv/bin/python Tools/sim/mujoco_runner.py --scene Tools/sim/scene_pid_arm.xml --viewer viser --realtime",
       "problemMatcher": []
     }
   ]

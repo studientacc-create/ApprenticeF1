@@ -109,6 +109,16 @@ class SimCli(cmd.Cmd):
         cid = int(toks[1]) if len(toks) == 2 else 0
         self.c.send({"op": "shove", "id": cid, "delta": delta_rad})
 
+    def do_uart(self, arg: str) -> None:
+        """Send an ASCII line to simulated UART RX: uart <line> (e.g. uart kp 0.5)"""
+        line = arg.strip()
+        if not line:
+            print("usage: uart <line>")
+            return
+        resp = self.c.request({"op": "uart", "line": line})
+        if not resp.get("ok"):
+            print(resp.get("reply", "ERR"))
+
     def do_reset(self, _arg: str) -> None:
         """Reset MuJoCo state and send R to sim_app."""
         self.c.send({"op": "reset"})

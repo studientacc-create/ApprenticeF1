@@ -31,6 +31,11 @@ static void on_reset(void* ctx) {
     Plant_Reset();
 }
 
+static void on_uart_rx(const char* line, void* ctx) {
+    (void)ctx;
+    Plant_OnUartRx(line);
+}
+
 static void BootTask(void* arg) {
     (void)arg;
 
@@ -43,6 +48,7 @@ static void BootTask(void* arg) {
             .on_step_in  = on_step_in,
             .on_step_out = on_step_out,
             .on_reset    = on_reset,
+            .on_uart_rx  = on_uart_rx,
             .ctx         = NULL,
         },
     };

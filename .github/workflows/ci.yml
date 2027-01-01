@@ -67,7 +67,7 @@ jobs:
           PY
 
           python3 Tools/sim/mujoco_runner.py \
-            --scene Tools/sim/scene_arm.xml \
+            --scene Tools/sim/scene_pid_arm.xml \
             --viewer none \
             --max-sim-s 1.0
 
