@@ -75,7 +75,7 @@ target_compile_options(app_ema PRIVATE -Wall -Wextra -Wshadow -Werror -g -O0)
 add_library(app_encoder STATIC
     App/Drivers/encoder/encoder.c
 )
-target_include_directories(app_encoder PUBLIC App/Drivers/encoder App/BSP)
+target_include_directories(app_encoder PUBLIC App/Drivers/encoder App/BSP App/Inc)
 target_link_libraries(app_encoder PRIVATE m)
 target_include_directories(app_encoder PRIVATE Sim/Mocks)
 target_compile_options(app_encoder PRIVATE -Wall -Wextra -Wshadow -Werror -g -O0)
@@ -111,7 +111,7 @@ add_executable(sim_app
     ${SIM_PLANT_SRC}
 )
 target_include_directories(sim_app PRIVATE Sim Sim/Mocks Sim/Stubs App/Inc)
-target_link_libraries(sim_app PRIVATE app sim_stubs sim_proto sim_mocks freertos_posix pthread m)
+target_link_libraries(sim_app PRIVATE app app_encoder sim_stubs sim_proto sim_mocks freertos_posix pthread m)
 target_compile_options(sim_app PRIVATE -Wall -Wextra -g -O0)
 
 # Host unit tests (ASan + UBSan enabled by default)
@@ -144,3 +144,23 @@ if(ENABLE_SANITIZERS)
     target_link_options(test_telemetry PRIVATE -fsanitize=address,undefined)
 endif()
 add_test(NAME test_telemetry COMMAND test_telemetry)
+add_executable(test_encoder
+    tests/test_encoder.c
+    tests/mock_qei_sync.c
+)
+target_include_directories(test_encoder PRIVATE tests Sim/Mocks App/Inc)
+target_link_libraries(test_encoder PRIVATE app_encoder)
+target_compile_options(test_encoder PRIVATE -Wall -Wextra -Wshadow -g -O0)
+if(ENABLE_SANITIZERS)
+    target_compile_options(test_encoder PRIVATE -fsanitize=address,undefined)
+    target_link_options(test_encoder PRIVATE -fsanitize=address,undefined)
+endif()
+add_test(NAME test_encoder COMMAND test_encoder)
+add_executable(test_ema tests/test_ema.c)
+target_link_libraries(test_ema PRIVATE app_ema)
+target_compile_options(test_ema PRIVATE -Wall -Wextra -Wshadow -g -O0)
+if(ENABLE_SANITIZERS)
+    target_compile_options(test_ema PRIVATE -fsanitize=address,undefined)
+    target_link_options(test_ema PRIVATE -fsanitize=address,undefined)
+endif()
+add_test(NAME test_ema COMMAND test_ema)
