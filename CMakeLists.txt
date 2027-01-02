@@ -80,6 +80,14 @@ target_include_directories(app_pid PUBLIC App/Modules/pid)
 target_link_libraries(app_pid PUBLIC m)
 target_compile_options(app_pid PRIVATE -Wall -Wextra -Wshadow -Werror -g -O0)
 
+# Command parser module
+add_library(app_cmd_parser STATIC
+    App/Modules/cmd_parser/cmd_parser.c
+)
+target_include_directories(app_cmd_parser PUBLIC App/Modules/cmd_parser)
+target_link_libraries(app_cmd_parser PUBLIC m)
+target_compile_options(app_cmd_parser PRIVATE -Wall -Wextra -Wshadow -Werror -g -O0)
+
 # Encoder driver (isolated)
 add_library(app_encoder STATIC
     App/Drivers/encoder/encoder.c
@@ -95,7 +103,7 @@ add_library(app STATIC
     App/Src/app_main.c
 )
 target_include_directories(app PUBLIC App/Inc App/BSP)
-target_link_libraries(app PUBLIC app_core app_ema app_pid app_encoder freertos_posix sim_mocks)
+target_link_libraries(app PUBLIC app_core app_ema app_pid app_cmd_parser app_encoder freertos_posix sim_mocks)
 target_compile_options(app PRIVATE -Wall -Wextra -g -O0)
 
 # driver stubs
@@ -155,6 +163,7 @@ if(ENABLE_SANITIZERS)
     target_link_options(test_telemetry PRIVATE -fsanitize=address,undefined)
 endif()
 add_test(NAME test_telemetry COMMAND test_telemetry)
+
 add_executable(test_encoder
     tests/test_encoder.c
     tests/mock_qei_sync.c
@@ -167,6 +176,7 @@ if(ENABLE_SANITIZERS)
     target_link_options(test_encoder PRIVATE -fsanitize=address,undefined)
 endif()
 add_test(NAME test_encoder COMMAND test_encoder)
+
 add_executable(test_ema tests/test_ema.c)
 target_link_libraries(test_ema PRIVATE app_ema)
 target_compile_options(test_ema PRIVATE -Wall -Wextra -Wshadow -g -O0)
@@ -175,6 +185,7 @@ if(ENABLE_SANITIZERS)
     target_link_options(test_ema PRIVATE -fsanitize=address,undefined)
 endif()
 add_test(NAME test_ema COMMAND test_ema)
+
 add_executable(test_pid tests/test_pid.c)
 target_link_libraries(test_pid PRIVATE app_pid)
 target_compile_options(test_pid PRIVATE -Wall -Wextra -Wshadow -g -O0)
@@ -183,3 +194,12 @@ if(ENABLE_SANITIZERS)
     target_link_options(test_pid PRIVATE -fsanitize=address,undefined)
 endif()
 add_test(NAME test_pid COMMAND test_pid)
+
+add_executable(test_cmd_parser tests/test_cmd_parser.c)
+target_link_libraries(test_cmd_parser PRIVATE app_cmd_parser)
+target_compile_options(test_cmd_parser PRIVATE -Wall -Wextra -Wshadow -g -O0)
+if(ENABLE_SANITIZERS)
+    target_compile_options(test_cmd_parser PRIVATE -fsanitize=address,undefined)
+    target_link_options(test_cmd_parser PRIVATE -fsanitize=address,undefined)
+endif()
+add_test(NAME test_cmd_parser COMMAND test_cmd_parser)
