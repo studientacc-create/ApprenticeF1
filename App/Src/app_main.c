@@ -32,9 +32,9 @@
 #define DEBOUNCE_MS        20U
 
 /* Control & safety defaults */
-#define DEFAULT_KP          0.018f
-#define DEFAULT_KI          0.030f
-#define DEFAULT_KD          0.0055f
+#define DEFAULT_KP          0.065f
+#define DEFAULT_KI          0.035f
+#define DEFAULT_KD          0.015f
 #define EFFORT_MIN         -1.0f
 #define EFFORT_MAX          1.0f
 #define TARGET_MIN_DEG    -60.0f
